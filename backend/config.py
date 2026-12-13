@@ -54,7 +54,8 @@ def load() -> Config:
         table=_env("PHOTONEST_TABLE"),
         users_table=_env("PHOTONEST_USERS_TABLE"),
         admin_token=_env("PHOTONEST_ADMIN_TOKEN"),
-        cors_origins=_list(_env("PHOTONEST_CORS_ORIGINS", "http://localhost:5173")),
+        # ALLOWED_ORIGINS is what deploy/aws/setup.sh writes; PHOTONEST_CORS_ORIGINS also works.
+        cors_origins=_list(_env("ALLOWED_ORIGINS") or _env("PHOTONEST_CORS_ORIGINS", "http://localhost:5173")),
         cors_origin_regex=_env("PHOTONEST_CORS_ORIGIN_REGEX"),
         renders_per_email=int(_env("PHOTONEST_RENDERS_PER_EMAIL", "5")),
         renders_per_ip=int(_env("PHOTONEST_RENDERS_PER_IP", "20")),

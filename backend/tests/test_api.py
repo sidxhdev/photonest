@@ -212,3 +212,13 @@ def test_queued_jobs_survive_a_restart(client, svc):
     worker.requeue_unfinished(svc)
     assert [m.job_id for m in svc.queue.receive(0)] == [waiting_id]  # only the unfinished job comes back
     assert svc.queue.receive(0) == []
+
+
+def test_allowed_origins_setting(monkeypatch):
+    import config
+
+    monkeypatch.setenv("ALLOWED_ORIGINS", "https://a.vercel.app, https://www.b.com")
+    assert config.load().cors_origins == ["https://a.vercel.app", "https://www.b.com"]
+    monkeypatch.setenv("ALLOWED_ORIGINS", "")
+    monkeypatch.setenv("PHOTONEST_CORS_ORIGINS", "https://c.com")
+    assert config.load().cors_origins == ["https://c.com"]

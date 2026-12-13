@@ -1,0 +1,44 @@
+# PhotoNest backend on one server. deploy/aws/setup.sh writes .env and runs this file.
+#   api:   the FastAPI app; with the default (local) backend it also renders the videos
+#   caddy: HTTPS in front of it, with a free certificate for $DOMAIN
+name: photonest
+
+services:
+  api:
+    build: ../../backend
+    restart: unless-stopped
+    env_file: .env # DOMAIN, ALLOWED_ORIGINS, secrets, and any lines you add
+    environment:
+      PHOTONEST_BACKEND: local
+      PHOTONEST_DATA_DIR: /app/data
+      PHOTONEST_WORKER_IN_API: "1"
+      PHOTONEST_TRUST_PROXY: "1" # Caddy sets X-Forwarded-For; port 8000 is not published
+      PHOTONEST_SECRET: ${PHOTONEST_SECRET:?missing from .env - run setup.sh}
+      PHOTONEST_ADMIN_TOKEN: ${PHOTONEST_ADMIN_TOKEN:?missing from .env - run setup.sh}
+    volumes:
+      - photonest-data:/app/data # jobs database, user list, videos, first photos
+    stop_grace_period: 30s
+    logging: &logs
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN:?missing from .env - run setup.sh}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data # certificates
+      - caddy-config:/config
+    logging: *logs
+
+volumes:
+  photonest-data:
+  caddy-data:
+  caddy-config:

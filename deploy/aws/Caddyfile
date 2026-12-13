@@ -1,0 +1,9 @@
+# HTTPS for the API. Caddy gets a free certificate for DOMAIN on its own:
+# by default <ip-with-dashes>.sslip.io, which points at this server without buying a domain.
+{$DOMAIN} {
+	request_body {
+		max_size 21MB # one photo (20 MB) plus the form fields
+	}
+	header -Server
+	reverse_proxy api:8000
+}
