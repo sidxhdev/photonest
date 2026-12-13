@@ -1,7 +1,11 @@
 """Infinite zoom-out renderer.
 
 Each photo i has a "spot" (x, y, s): where the PREVIOUS photo sits inside it,
-as fractions of the frame (x, y = top-left, s = size). Indexes wrap, so the video loops.
+as fractions of the frame (x, y = top-left, s = size). The first photo has nothing
+inside it (its spot is unused): the video starts on photo 0, zooms out through each
+photo in turn, and ends holding the last photo. It does not loop back to the first.
+
+frontend/src/zoom.ts copies this frame math for the live preview: change both together.
 """
 import subprocess
 from pathlib import Path
@@ -36,9 +40,9 @@ def draw(canvas, photos, spots, i, x, y, scale, depth):
     m = np.float32([[scale * w / src.shape[1], 0, x], [0, scale * h / src.shape[0], y]])
     cv2.warpAffine(src, m, (w, h), dst=canvas, flags=cv2.INTER_LINEAR,
                    borderMode=cv2.BORDER_TRANSPARENT)
-    if depth > 0:
+    if depth > 0 and i > 0:  # photo 0 is the first: nothing hides inside it
         sx, sy, s = spots[i]
-        draw(canvas, photos, spots, (i - 1) % len(photos),
+        draw(canvas, photos, spots, i - 1,
              x + sx * scale * w, y + sy * scale * h, scale * s, depth - 1)
 
 
@@ -77,28 +81,42 @@ def render(paths, spots, out: Path, *, width=1080, height=756, fps=30,
                 "-c:a", "aac", "-shortest"]
     cmd += ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-movflags", "+faststart", str(out)]
 
-    ff = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    canvas = np.zeros((height, width, 3), np.uint8)
-    # Segment k: start filled by photo k, zoom out until photo k+1 fills the frame.
-    for k in range(n):
-        outer = (k + 1) % n
-        sx, sy, s = spots[outer]
-        steps = max(2, round(seconds[k] * fps))  # time on screen for photo k
-        for f in range(steps):
-            t = f / steps
-            t = 0.5 * t + 0.5 * t * t * (3 - 2 * t)  # gentle ease, never fully stops
-            view = s ** (1 - t)                       # exponential = constant-speed zoom
-            a = (1 - view) / (1 - s)                  # keeps one fixed point on screen
-            draw(canvas, photos, spots, outer,
-                 -sx * a * width / view, -sy * a * height / view, 1 / view, DEPTH)
-            frame = canvas.copy()
-            for first, end, region, colour, keep in layers:
-                if first <= number < end:
-                    frame[region] = (frame[region] * keep + colour).astype(np.uint8)
-            ff.stdin.write(frame.tobytes())
-            number += 1
-        if on_progress:
-            on_progress((k + 1) / n)
-    ff.stdin.close()
-    if ff.wait() != 0:
-        raise RuntimeError("ffmpeg failed")
+    steps = [max(2, round(sec * fps)) for sec in seconds]  # frames on screen for each photo
+    total = sum(steps)
+    ff = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.PIPE)
+    try:
+        canvas = np.zeros((height, width, 3), np.uint8)
+        # Segment k: start filled by photo k, zoom out until photo k+1 fills the frame.
+        # The last segment has no next photo: it holds the last photo, full frame.
+        for k in range(n):
+            for f in range(steps[k]):
+                if k == n - 1:
+                    draw(canvas, photos, spots, k, 0, 0, 1, DEPTH)
+                else:
+                    sx, sy, s = spots[k + 1]
+                    t = f / steps[k]
+                    t = 0.5 * t + 0.5 * t * t * (3 - 2 * t)  # gentle ease, never fully stops
+                    view = s ** (1 - t)                       # exponential = constant-speed zoom
+                    a = (1 - view) / (1 - s)                  # keeps one fixed point on screen
+                    draw(canvas, photos, spots, k + 1,
+                         -sx * a * width / view, -sy * a * height / view, 1 / view, DEPTH)
+                frame = canvas.copy()
+                for first, end, region, colour, keep in layers:
+                    if first <= number < end:
+                        frame[region] = (frame[region] * keep + colour).astype(np.uint8)
+                try:
+                    ff.stdin.write(frame.tobytes())
+                except BrokenPipeError:
+                    break  # ffmpeg died: report its error below
+                number += 1
+                if on_progress and number % 10 == 0:
+                    on_progress(number / total)
+        ff.stdin.close()
+        if ff.wait() != 0:
+            raise RuntimeError(f"ffmpeg failed: {ff.stderr.read().decode(errors='replace')[-500:]}")
+    except BaseException:
+        ff.kill()  # never leave a stray ffmpeg running
+        ff.wait()
+        raise
+    if on_progress:
+        on_progress(1.0)

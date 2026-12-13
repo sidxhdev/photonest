@@ -1,0 +1,12 @@
+# HTTPS for the API. Caddy gets a free Let's Encrypt certificate for API_DOMAIN
+# as soon as its DNS record points at this server.
+{$API_DOMAIN} {
+	request_body {
+		max_size 21MB # one photo (20 MB) plus the form fields
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+	reverse_proxy api:8000
+}
