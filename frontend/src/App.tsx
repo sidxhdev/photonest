@@ -11,7 +11,6 @@ import { FPS, locate, segmentFrames } from "./zoom";
 const ACCEPT = ["image/jpeg", "image/png", "image/webp"];
 const MAX_PHOTOS = 15;
 const DEFAULT_SECONDS = 2.5;
-const RENDERS_PER_DAY = 5; // must match PHOTONEST_RENDERS_PER_EMAIL on the server
 const USER_KEY = "photonest:user"; // name and email, remembered in this browser only
 
 function savedUser(): User {
@@ -429,11 +428,6 @@ export default function App() {
               <input className="input" name="email" type="email" defaultValue={user.email} required maxLength={254}
                 autoComplete="email" />
             </label>
-            <p className="hint">
-              Each email can make {RENDERS_PER_DAY} videos a day. We keep your name, email and the first
-              photo of each video so we can see who uses PhotoNest; the other photos are deleted after rendering
-              and the video after 7 days. Ask us any time to delete your details.
-            </p>
             <footer>
               <button type="button" className="btn" onClick={() => setAskDetails(false)}>Cancel</button>
               <button type="submit" className="btn primary" autoFocus={!!user.name}><Icon name="export" />Make video</button>
