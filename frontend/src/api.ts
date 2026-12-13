@@ -11,7 +11,8 @@ export type Job = {
 type Upload = { url: string; fields: Record<string, string> };
 
 /** Where the API lives. Empty in local development: Vite proxies /api to the backend on port 8000. */
-const API = (import.meta.env.VITE_API_URL ?? "").replace(/\/$/, "");
+const API = ((url: string) => (url && !/^https?:\/\//.test(url) ? `https://${url}` : url))( // "x.sslip.io" works too
+  (import.meta.env.VITE_API_URL ?? "").trim().replace(/\/+$/, ""));
 /** Local links are relative to the API; S3 links are full URLs. */
 export const resolve = (url: string) => (url.startsWith("/") ? API + url : url);
 

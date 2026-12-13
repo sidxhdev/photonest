@@ -10,7 +10,7 @@ import { FPS, locate, segmentFrames } from "./zoom";
 
 const ACCEPT = ["image/jpeg", "image/png", "image/webp"];
 const MAX_PHOTOS = 15;
-const DEFAULT_SECONDS = 2;
+const DEFAULT_SECONDS = 2.5;
 const RENDERS_PER_DAY = 5; // must match PHOTONEST_RENDERS_PER_EMAIL on the server
 const USER_KEY = "photonest:user"; // name and email, remembered in this browser only
 
